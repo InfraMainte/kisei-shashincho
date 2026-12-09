@@ -108,6 +108,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
       <button class="btn pri" id="ncreate">＋ 新しい現場</button>
     </div>
     <div class="sites" id="sites"></div>
+    <details class="help" id="gset"><summary>Googleドライブ保存の設定</summary>
+      <p>書き出しの「Googleドライブに保存」で、「規制状況写真帳」フォルダの中に橋梁名のフォルダを作って保存します。管理者から教わった合言葉を入力してください（このiPhoneに記憶されます）。</p>
+      <div style="display:grid;gap:10px;margin:8px 0">
+        <div><label class="f" for="gkey">合言葉</label><input type="text" id="gkey" autocomplete="off" autocapitalize="off"></div>
+        <div><label class="f" for="gurl">保存先URL（通常は変更不要）</label><input type="text" id="gurl" autocomplete="off" autocapitalize="off" inputmode="url"></div>
+        <div><button class="btn" id="gtest">接続テスト</button> <span id="gmsg"></span></div>
+      </div>
+    </details>
     <details class="help"><summary>はじめに・注意点</summary>
       <p><b>ホーム画面に追加してください。</b>Safariの共有ボタン（□に↑）→「ホーム画面に追加」。アプリのように開け、一度開いた後は電波がなくても使えます。</p>
       <p><b>データはこのiPhoneの中だけに保存されます。</b>ほかの人・ほかの端末とは共有されません。仕上がった写真帳は「書き出し」でGoogleドライブなどに保存してください。アプリを削除したり、Safariの「履歴とWebサイトデータを消去」をすると、まだ書き出していない現場は消えます。</p>
@@ -145,8 +153,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
     <div class="row"><span class="lbl">① 書き出す内容</span>
       <button class="btn" id="mkpdf">PDFだけ</button><button class="btn" id="mkall">PDF＋写真</button></div>
     <div class="row" id="step2" hidden><span class="lbl">② 保存先</span>
-      <button class="btn pri" id="toLocal">本体に保存</button><button class="btn pri" id="toShare">Googleドライブなどへ送る</button></div>
-    <p class="note" id="dnote">①で内容を選ぶと、②で保存先を選べます。「Googleドライブなどへ送る」はiPhoneの共有画面が開き、Googleドライブ・LINE・メールなどを選べます。</p>
+      <button class="btn pri" id="toDrive">Googleドライブ（規制状況写真帳）に保存</button><button class="btn" id="toLocal">本体に保存</button><button class="btn" id="toShare">ほかのアプリへ送る（LINE・メール等）</button></div>
+    <p class="note" id="dnote">①で内容を選ぶと、②で保存先を選べます。「Googleドライブに保存」は「規制状況写真帳」の中に橋梁名のフォルダを作り、PDF・写真・一覧表をすべて入れます。</p>
     <p class="msg" id="msg"></p>
   </div>
   <div id="pages" style="display:grid;gap:12px"></div>
@@ -389,10 +397,37 @@ $('toLocal').onclick=()=>{if(!prepared)return;const f=prepared.kind==='pdf'?prep
   msg(`「${f.name}」を保存しました。iPhoneでは「ファイル」アプリの「ダウンロード」に入ります。`+(prepared.kind==='all'?'（ZIPはタップすると中のフォルダが開きます）':''))};
 $('toShare').onclick=async()=>{if(!prepared)return;
   try{const r=await shareOrDownload(prepared.files,base());
-    if(r==='shared')msg('送りました。Googleドライブを選んだ場合は、保存先に「規制状況写真帳」フォルダを選んでください。');
+    if(r==='shared')msg('送りました。');
     else if(r==='cancel')msg('送るのを取りやめました。');
     else msg('この端末・ブラウザは共有画面に対応していません。「本体に保存」を使ってください。',true)}
   catch(e){msg('送れませんでした（'+(e.message||e)+'）。ファイルが多すぎる場合は「PDFだけ」で試すか、「本体に保存」を使ってください。',true)}};
+
+/* ---- Googleドライブ（受け取り用スクリプト経由） ---- */
+const GAS_URL_DEFAULT='';
+const lsget=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}};
+const lsset=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+$('gkey').value=lsget('kisei-gkey');$('gurl').value=lsget('kisei-gurl')||GAS_URL_DEFAULT;
+$('gkey').addEventListener('change',()=>lsset('kisei-gkey',$('gkey').value.trim()));
+$('gurl').addEventListener('change',()=>lsset('kisei-gurl',$('gurl').value.trim()));
+const gconf=()=>({url:(lsget('kisei-gurl')||GAS_URL_DEFAULT).trim(),key:lsget('kisei-gkey').trim()});
+async function gpost(body){const {url,key}=gconf();
+  if(!/^https:\/\/script\.google\.com\//.test(url))throw new Error('保存先URLが設定されていません（一覧画面の「Googleドライブ保存の設定」）');
+  if(!key)throw new Error('合言葉が設定されていません（一覧画面の「Googleドライブ保存の設定」）');
+  let r;try{r=await fetch(url,{method:'POST',body:JSON.stringify({...body,key})})}catch(e){throw new Error('Googleドライブに接続できません。電波を確認してください')}
+  let j;try{j=await r.json()}catch(e){throw new Error('保存先から正しい返事がありません。保存先URLを確認してください')}
+  if(!j.ok)throw new Error(j.error||'保存できませんでした');return j}
+$('gtest').onclick=async()=>{lsset('kisei-gkey',$('gkey').value.trim());lsset('kisei-gurl',$('gurl').value.trim());$('gmsg').textContent='確認中…';
+  try{const j=await gpost({action:'ping'});$('gmsg').textContent='OK：「'+(j.folder||'')+'」に保存できます'}catch(e){$('gmsg').textContent='NG：'+e.message}};
+const b64=blob=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]||'');fr.onerror=()=>rej(fr.error);fr.readAsDataURL(blob)});
+$('toDrive').onclick=async()=>{if(!prepared)return;const bs=[$('toDrive'),$('toLocal'),$('toShare'),$('mkpdf'),$('mkall')];bs.forEach(b=>b.disabled=true);
+  const bridge=safe(site.name),photoDir='写真_'+(site.date||today());let last=null,n=0;
+  const list=prepared.files.map(f=>({f,sub:/\.jpg$/i.test(f.name)?photoDir:''}));
+  try{for(const it of list){n++;msg(`Googleドライブに保存中… ${n}／${list.length}（${it.f.name}）`);
+      last=await gpost({bridge,sub:it.sub,name:it.f.name==='写真一覧.csv'?base()+'_写真一覧.csv':it.f.name,type:it.f.type,data:await b64(it.f)})}
+    const m=$('msg');m.className='msg';m.textContent=`保存しました：規制状況写真帳／${bridge}（${list.length}ファイル）`;
+    if(last&&/^https:\/\//.test(last.bridgeUrl||'')){const a=document.createElement('a');a.href=last.bridgeUrl;a.target='_blank';a.rel='noopener';a.textContent=' フォルダを開く';a.style.color='#e2ff2e';a.style.fontWeight='700';m.appendChild(a)}}
+  catch(e){msg(`保存できませんでした（${e.message}）。${n>1?'途中までのファイルは保存されています。もう一度押すと、同じ名前のファイルは置き換えられます。':''}`,true)}
+  finally{bs.forEach(b=>b.disabled=false)}};
 
 /* ---- 起動 ---- */
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
