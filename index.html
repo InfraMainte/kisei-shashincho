@@ -403,7 +403,7 @@ $('toShare').onclick=async()=>{if(!prepared)return;
   catch(e){msg('送れませんでした（'+(e.message||e)+'）。ファイルが多すぎる場合は「PDFだけ」で試すか、「本体に保存」を使ってください。',true)}};
 
 /* ---- Googleドライブ（受け取り用スクリプト経由） ---- */
-const GAS_URL_DEFAULT='';
+const GAS_URL_DEFAULT='https://script.google.com/macros/s/AKfycbxsQcelBVUZUhlREM1dSox6cTnPbsEdtHYauAyOGqPPE2OFAP6bPgBJE1jvPAEMDbEm/exec';
 const lsget=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}};
 const lsset=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 $('gkey').value=lsget('kisei-gkey');$('gurl').value=lsget('kisei-gurl')||GAS_URL_DEFAULT;
