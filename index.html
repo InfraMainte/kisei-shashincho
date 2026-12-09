@@ -89,6 +89,15 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 #pv .btn{background:#fff;color:#15170f;border-color:#fff}
 #pv .btn.pri{background:var(--sign);color:#15170f;border-color:var(--sign)}
 #pv .note{color:#cfd2c6;margin:0}
+#pv .btn.sel{background:var(--sign);color:#15170f;border-color:var(--sign);box-shadow:0 0 0 3px #fff inset}
+.cf{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:20px}
+.cf.on{display:flex}
+.cf .box{background:#fff;color:#15170f;border-radius:16px;padding:20px;max-width:420px;width:100%;display:grid;gap:16px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.cf p{margin:0;font-size:17px;line-height:1.6;overflow-wrap:anywhere}
+.cf .sub{font-size:14px;color:#5b5e52}
+.cf .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cf .btn{min-height:52px;font-size:17px;background:#fff;color:#15170f;border-color:#15170f}
+.cf .btn.pri{background:#15170f;color:var(--sign)}
 .hide{display:none!important}
 @media(max-width:600px){.three{grid-template-columns:1fr 1fr}.three .ck{grid-column:1/-1}.slot{grid-template-columns:1fr}.pic{border-right:0;border-bottom:2px solid var(--ink)}.top,.newf{grid-template-columns:1fr}.site{grid-template-columns:72px minmax(0,1fr)}.site .th{width:72px}.site .ac{grid-column:1/-1}}
 </style>
@@ -160,6 +169,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
   <div id="pages" style="display:grid;gap:12px"></div>
 </div></div>
 
+<div class="cf" id="cf" role="alertdialog" aria-modal="true" aria-labelledby="cfmsg"><div class="box">
+  <p id="cfmsg"></p><p class="sub" id="cfsub"></p>
+  <div class="row"><button class="btn" id="cfno">いいえ</button><button class="btn pri" id="cfyes">はい</button></div>
+</div></div>
 <script src="lib/jspdf.umd.min.js"></script>
 <script src="lib/jszip.min.js"></script>
 <script>
@@ -375,12 +388,12 @@ function rowsCsv(us,names){const rows=[['写真番号','ファイル名','撮影
   return '﻿'+rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n')}
 const photoNames=us=>us.map((s,i)=>`No${pad(i+1)}_${safe(s.kind||'写真')}.jpg`);
 let prepared=null; // {kind:'pdf'|'all', pdf:File, files:File[], zip:File}
-$('open').onclick=async()=>{clearTimeout(saveT);flush();prepared=null;$('step2').hidden=true;$('pv').classList.add('on');msg('プレビューを作成中…');$('pages').innerHTML='';
+$('open').onclick=async()=>{clearTimeout(saveT);flush();prepared=null;$('step2').hidden=true;$('mkpdf').classList.remove('sel');$('mkall').classList.remove('sel');$('pv').classList.add('on');msg('プレビューを作成中…');$('pages').innerHTML='';
   try{const ps=await drawPages();ps.forEach((c,i)=>{const im=document.createElement('img');im.alt=(i+1)+'ページ目';im.src=c.toDataURL('image/jpeg',.7);$('pages').appendChild(im)});
     const miss=site.slots.length-used().length;msg((miss?`写真のない欄（${miss}欄）は載せていません。`:'')+'①で書き出す内容を選んでください。')}
   catch(e){msg('プレビューを作れませんでした（'+(e.message||e)+'）',true)}};
 $('close').onclick=()=>$('pv').classList.remove('on');
-async function prepare(all){const bs=[$('mkpdf'),$('mkall')];bs.forEach(b=>b.disabled=true);$('step2').hidden=true;prepared=null;
+async function prepare(all){const bs=[$('mkpdf'),$('mkall')];$('mkpdf').classList.toggle('sel',!all);$('mkall').classList.toggle('sel',all);bs.forEach(b=>b.disabled=true);$('step2').hidden=true;prepared=null;
   try{msg('PDFを作成中…');const pdf=new File([await pdfBlob(await drawPages())],base()+'.pdf',{type:'application/pdf'});
     if(!all){prepared={kind:'pdf',pdf,files:[pdf]};msg(`準備できました：${pdf.name}（${(pdf.size/1048576).toFixed(1)}MB）。②で保存先を選んでください。`)}
     else{const us=used(),nm=photoNames(us),photos=[];
@@ -393,9 +406,9 @@ async function prepare(all){const bs=[$('mkpdf'),$('mkall')];bs.forEach(b=>b.dis
     $('step2').hidden=false;$('toLocal').focus()}
   catch(e){msg('作成できませんでした（'+(e.message||e)+'）',true)}finally{bs.forEach(b=>b.disabled=false)}}
 $('mkpdf').onclick=()=>prepare(false);$('mkall').onclick=()=>prepare(true);
-$('toLocal').onclick=()=>{if(!prepared)return;const f=prepared.kind==='pdf'?prepared.pdf:prepared.zip;download(f.name,f);
+const doLocal=()=>{if(!prepared)return;const f=prepared.kind==='pdf'?prepared.pdf:prepared.zip;download(f.name,f);
   msg(`「${f.name}」を保存しました。iPhoneでは「ファイル」アプリの「ダウンロード」に入ります。`+(prepared.kind==='all'?'（ZIPはタップすると中のフォルダが開きます）':''))};
-$('toShare').onclick=async()=>{if(!prepared)return;
+const doShare=async()=>{if(!prepared)return;
   try{const r=await shareOrDownload(prepared.files,base());
     if(r==='shared')msg('送りました。');
     else if(r==='cancel')msg('送るのを取りやめました。');
@@ -419,7 +432,7 @@ async function gpost(body){const {url,key}=gconf();
 $('gtest').onclick=async()=>{lsset('kisei-gkey',$('gkey').value.trim());lsset('kisei-gurl',$('gurl').value.trim());$('gmsg').textContent='確認中…';
   try{const j=await gpost({action:'ping'});$('gmsg').textContent='OK：「'+(j.folder||'')+'」に保存できます'}catch(e){$('gmsg').textContent='NG：'+e.message}};
 const b64=blob=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]||'');fr.onerror=()=>rej(fr.error);fr.readAsDataURL(blob)});
-$('toDrive').onclick=async()=>{if(!prepared)return;const bs=[$('toDrive'),$('toLocal'),$('toShare'),$('mkpdf'),$('mkall')];bs.forEach(b=>b.disabled=true);
+const doDrive=async()=>{if(!prepared)return;const bs=[$('toDrive'),$('toLocal'),$('toShare'),$('mkpdf'),$('mkall')];bs.forEach(b=>b.disabled=true);
   const bridge=safe(site.name),photoDir='写真_'+(site.date||today());let last=null,n=0;
   const list=prepared.files.map(f=>({f,sub:/\.jpg$/i.test(f.name)?photoDir:''}));
   try{for(const it of list){n++;msg(`Googleドライブに保存中… ${n}／${list.length}（${it.f.name}）`);
@@ -428,6 +441,16 @@ $('toDrive').onclick=async()=>{if(!prepared)return;const bs=[$('toDrive'),$('toL
     if(last&&/^https:\/\//.test(last.bridgeUrl||'')){const a=document.createElement('a');a.href=last.bridgeUrl;a.target='_blank';a.rel='noopener';a.textContent=' フォルダを開く';a.style.color='#e2ff2e';a.style.fontWeight='700';m.appendChild(a)}}
   catch(e){msg(`保存できませんでした（${e.message}）。${n>1?'途中までのファイルは保存されています。もう一度押すと、同じ名前のファイルは置き換えられます。':''}`,true)}
   finally{bs.forEach(b=>b.disabled=false)}};
+
+/* ---- 保存前の確認 ---- */
+let cfAct=null;
+function ask(text,sub,act){$('cfmsg').textContent=text;$('cfsub').textContent=sub||'';cfAct=act;$('cf').classList.add('on');$('cfyes').focus()}
+$('cfno').onclick=()=>{$('cf').classList.remove('on');cfAct=null;msg('保存を取りやめました。')};
+$('cfyes').onclick=()=>{$('cf').classList.remove('on');const a=cfAct;cfAct=null;if(a)a()};
+const what=()=>prepared.kind==='pdf'?'PDF':`PDF・写真${prepared.files.length-2}枚・一覧表`;
+$('toDrive').onclick=()=>{if(!prepared)return;ask(`Googleドライブの「規制状況写真帳／${safe(site.name)}」に保存しますか？`,`保存する内容：${what()}`,doDrive)};
+$('toLocal').onclick=()=>{if(!prepared)return;const f=prepared.kind==='pdf'?prepared.pdf:prepared.zip;ask(`この端末（「ファイル」アプリ）に保存しますか？`,`ファイル名：${f.name}`,doLocal)};
+$('toShare').onclick=()=>{if(!prepared)return;ask('ほかのアプリ（LINE・メールなど）へ送りますか？',`送る内容：${what()}`,doShare)};
 
 /* ---- 起動 ---- */
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
