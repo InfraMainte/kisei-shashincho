@@ -1,0 +1,19 @@
+{
+  "name": "kisei-shashincho-ios",
+  "private": true,
+  "version": "1.0.0",
+  "description": "交通規制状況写真帳 iPhoneアプリ",
+  "scripts": {
+    "sync": "node copy-www.mjs && npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/camera": "^9.0.1",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/ios": "^9.1.1",
+    "@capacitor/share": "^9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1"
+  }
+}

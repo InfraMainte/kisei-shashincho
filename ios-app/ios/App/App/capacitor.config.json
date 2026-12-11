@@ -1,0 +1,18 @@
+{
+	"appId": "com.inframainte.kiseishashincho",
+	"appName": "規制写真帳",
+	"webDir": "www",
+	"ios": {
+		"contentInset": "never"
+	},
+	"plugins": {
+		"CapacitorHttp": {
+			"enabled": true
+		}
+	},
+	"packageClassList": [
+		"CAPCameraPlugin",
+		"FilesystemPlugin",
+		"SharePlugin"
+	]
+}

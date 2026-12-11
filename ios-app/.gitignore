@@ -1,0 +1,8 @@
+# 依存パッケージは、Xcodeでの組み立てに必要なものだけ残す
+node_modules/*
+!node_modules/@capacitor/
+node_modules/@capacitor/*
+!node_modules/@capacitor/camera/
+!node_modules/@capacitor/filesystem/
+!node_modules/@capacitor/share/
+node_modules/@capacitor/*/android/

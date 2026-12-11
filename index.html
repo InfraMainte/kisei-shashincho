@@ -180,6 +180,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 const KINDS=['案内看板設置','予告看板設置','片側交互通行','規制帯設置・作業状況','停止位置','交通誘導員配置','規制解除状況'];
 const SIGNS=['看板：「右折 点検中」','看板：「左折 点検中」','看板：「50m先 点検中」','看板：「100m先 点検中」','看板：「点検中」','看板：「この先通行止め」','看板：「片側交互通行 ご協力お願いします」','看板：「停止位置」','看板：「片側交互通行」「停止位置」','矢印板、セーフティコーン','交通誘導員による誘導'];
 const OTHER='その他（手入力）';
+// iPhoneアプリ（Capacitor）として動いているか
+const NATIVE=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
+const CP=NATIVE&&window.capacitorExports?Object.fromEntries(['Camera','Filesystem','Share'].map(n=>[n,window.capacitorExports.registerPlugin(n)])):{};
+const blobB64=blob=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]||'');fr.onerror=()=>rej(fr.error);fr.readAsDataURL(blob)});
 const FONT='"Hiragino Sans","Hiragino Kaku Gothic ProN","BIZ UDPGothic","Yu Gothic","Meiryo",sans-serif';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -299,6 +303,12 @@ function render(){
       </div></div>`}).join('');
   updCount();
 }
+async function nativeShoot(){
+  try{const r=await CP.Camera.takePhoto({quality:90,saveToGallery:true,correctOrientation:true});
+    const b=await (await fetch(r.webPath)).blob();await setPhoto(new File([b],'photo.jpg',{type:b.type||'image/jpeg'}),false);
+    if(!r.saved)banner('写真アプリへの保存ができませんでした。「設定」→「規制写真帳」→「写真」で許可してください。')}
+  catch(e){const t=String(e&&e.message||e);if(!/cancel/i.test(t))banner('撮影できませんでした（'+t+'）。「設定」→「規制写真帳」でカメラを許可してください。')}
+}
 async function setPhoto(file,fromCam){
   const s=site&&site.slots.find(x=>x.id===target);if(!s||!file)return;
   try{const t=exifDate(await file.slice(0,131072).arrayBuffer())||nowLocal();await setBlob(s,await shrink(file));
@@ -306,12 +316,14 @@ async function setPhoto(file,fromCam){
   catch(e){banner('写真を読み込めませんでした（'+(e.message||e)+'）。')}
 }
 async function shareOrDownload(files,title){ // 共有画面（なければダウンロード）
+  if(NATIVE){const uris=[];for(const f of files){const r=await CP.Filesystem.writeFile({path:'share/'+f.name,data:await blobB64(f),directory:'CACHE',recursive:true});uris.push(r.uri)}
+    try{await CP.Share.share({title,files:uris});return 'shared'}catch(e){if(/cancel/i.test(String(e&&e.message||e)))return 'cancel';throw e}}
   if(navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files,title});return 'shared'}catch(e){if(e&&e.name==='AbortError')return 'cancel';throw e}}
   return 'unsupported';
 }
-function download(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
+async function download(name,blob){if(NATIVE){await CP.Filesystem.writeFile({path:name,data:await blobB64(blob),directory:'DOCUMENTS'});return}const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
 $('list').addEventListener('click',async e=>{const el=e.target.closest('[data-a]');if(!el)return;const id=el.closest('.slot').dataset.id,i=site.slots.findIndex(s=>s.id===id),a=el.dataset.a,sl=site.slots;
-  if(a==='shoot'){target=id;$('cam').click();return}
+  if(a==='shoot'){target=id;if(NATIVE){nativeShoot();return}$('cam').click();return}
   if(a==='lib'){target=id;$('pick').click();return}
   if(a==='ios'){const o=orig.get(id);if(!o)return;const nm=safe(site.name)+'_No'+pad(i+1)+'_'+(sl[i].ptime||nowLocal()).replace(/[-:]/g,'').replace('T','_')+'.jpg';
     const f=new File([o.file],nm,{type:o.file.type||'image/jpeg'});
@@ -406,8 +418,9 @@ async function prepare(all){const bs=[$('mkpdf'),$('mkall')];$('mkpdf').classLis
     $('step2').hidden=false;$('toLocal').focus()}
   catch(e){msg('作成できませんでした（'+(e.message||e)+'）',true)}finally{bs.forEach(b=>b.disabled=false)}}
 $('mkpdf').onclick=()=>prepare(false);$('mkall').onclick=()=>prepare(true);
-const doLocal=()=>{if(!prepared)return;const f=prepared.kind==='pdf'?prepared.pdf:prepared.zip;download(f.name,f);
-  msg(`「${f.name}」を保存しました。iPhoneでは「ファイル」アプリの「ダウンロード」に入ります。`+(prepared.kind==='all'?'（ZIPはタップすると中のフォルダが開きます）':''))};
+const doLocal=async()=>{if(!prepared)return;const f=prepared.kind==='pdf'?prepared.pdf:prepared.zip;
+  try{await download(f.name,f)}catch(e){msg('保存できませんでした（'+(e.message||e)+'）',true);return}
+  msg(`「${f.name}」を保存しました。iPhoneでは「ファイル」アプリの`+(NATIVE?'「このiPhone内」→「規制写真帳」':'「ダウンロード」')+'に入ります。'+(prepared.kind==='all'?'（ZIPはタップすると中のフォルダが開きます）':''))};
 const doShare=async()=>{if(!prepared)return;
   try{const r=await shareOrDownload(prepared.files,base());
     if(r==='shared')msg('送りました。');
