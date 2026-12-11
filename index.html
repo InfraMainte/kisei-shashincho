@@ -253,14 +253,14 @@ $('sites').addEventListener('click',async e=>{const b=e.target.closest('[data-a]
 $('ncreate').onclick=async()=>{const name=$('nname').value.trim(),date=$('ndate').value||today();
   if(!name){$('nname').focus();$('nname').placeholder='橋梁名を入力してください';return}
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-  const s={id:rid(),name,date,createdAt:Date.now(),updatedAt:Date.now(),slots:[]};for(let k=0;k<3;k++)s.slots.push(blank(date));
+  const s={id:rid(),name,date,createdAt:Date.now(),updatedAt:Date.now(),slots:[]};for(let k=0;k<9;k++)s.slots.push(blank(date));
   try{await store.put(s)}catch(e){banner(e.message)}$('nname').value='';openSite(s.id,s)};
 
 /* ---- 編集 ---- */
 const blank=d=>({id:rid(),pk:null,date:d||(site&&$('cdate').value)||today(),kind:'',sign:'',extra:'',time:'',ptime:''});
 async function openSite(id,pre){
   const s=pre||await store.get(id);if(!s){banner('この現場を開けませんでした。');return}
-  site=JSON.parse(JSON.stringify(s));site.slots=site.slots||[];if(!site.slots.length)site.slots.push(blank(site.date));
+  site=JSON.parse(JSON.stringify(s));site.slots=site.slots||[];if(!site.slots.length)for(let k=0;k<9;k++)site.slots.push(blank(site.date));
   $('vhome').classList.add('hide');$('vedit').classList.remove('hide');$('foot').classList.remove('hide');$('back').classList.remove('hide');
   $('bridge').value=site.name||'';$('cdate').value=site.date||today();$('imsg').textContent='';
   try{localStorage.setItem('kisei-last',id)}catch(e){}
